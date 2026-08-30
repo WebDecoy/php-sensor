@@ -54,8 +54,8 @@ final class CurlTransport implements Transport
 
         // Deliberately ignoring the result. There is nothing useful a sensor
         // can do about a failed report in the middle of serving a page, and
-        // retrying would turn a WebDecoy outage into a latency problem for
-        // someone else's visitors.
+        // retrying would turn a reporting failure into a latency problem for
+        // the visitor, which is a strictly worse trade.
         @curl_exec($ch);
 
         // curl_close() has been a no-op since PHP 8.0 and emits a deprecation
