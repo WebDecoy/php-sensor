@@ -1,0 +1,30 @@
+{
+    "name": "webdecoy/sensor",
+    "description": "Report bot and AI-crawler detections to WebDecoy from any PHP application",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["bot-detection", "ai-crawlers", "security", "sensor"],
+    "homepage": "https://webdecoy.com",
+    "support": {
+        "docs": "https://docs.webdecoy.com/reference/sensor-protocol/",
+        "email": "support@webdecoy.com"
+    },
+    "require": {
+        "php": ">=7.4",
+        "ext-curl": "*",
+        "ext-json": "*"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^9.6 || ^10.5"
+    },
+    "autoload": {
+        "psr-4": { "WebDecoy\\Sensor\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "WebDecoy\\Sensor\\Tests\\": "tests/" }
+    },
+    "config": { "sort-packages": true },
+    "scripts": {
+        "test": "phpunit"
+    }
+}
