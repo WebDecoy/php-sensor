@@ -29,7 +29,9 @@ final class Config
         public readonly string $endpoint = '',
         public readonly bool $skipCli = true,
         public readonly bool $skipWordPress = true,
-        public readonly string $killSwitchFile = ''
+        public readonly string $killSwitchFile = '',
+        /** @param string[] $tripwirePaths Extra bait paths beyond the defaults. */
+        public readonly array $tripwirePaths = []
     ) {
     }
 
@@ -47,7 +49,11 @@ final class Config
             endpoint: (string) self::env('WEBDECOY_ENDPOINT', ''),
             skipCli: self::boolEnv('WEBDECOY_REPORT_CLI', false) === false,
             skipWordPress: self::boolEnv('WEBDECOY_REPORT_WORDPRESS', false) === false,
-            killSwitchFile: (string) self::env('WEBDECOY_DISABLE_FILE', '')
+            killSwitchFile: (string) self::env('WEBDECOY_DISABLE_FILE', ''),
+            tripwirePaths: array_values(array_filter(array_map(
+                'trim',
+                explode(',', (string) self::env('WEBDECOY_TRIPWIRE_PATHS', ''))
+            )))
         );
     }
 

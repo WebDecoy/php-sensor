@@ -119,6 +119,45 @@ whatever the client claimed, so it is never believed on its own.
 
 ---
 
+## Tripwire paths
+
+Nobody browses to `/.env` by accident. A request for one is not suspicious, it
+is conclusive: the caller is enumerating for credentials, and no JavaScript,
+fingerprint, or reputation lookup was needed to know it. That makes a trap hit
+the most valuable thing a server-side sensor can observe, and the cheapest,
+since it is a string comparison on the path.
+
+Eighteen paths are armed by default (credential files, source-control metadata,
+database dumps, debug endpoints). Add your own:
+
+```php
+tripwirePaths: ['/admin-backup', '/old-wp-config.txt']
+```
+
+```bash
+WEBDECOY_TRIPWIRE_PATHS=/admin-backup,/old-wp-config.txt
+```
+
+**Matching a tripwire changes nothing about the response.** The sensor does not
+block, redirect, or serve anything different. It reports, and reports honestly
+that a trap was reached. What happens next is a decision made elsewhere, with
+more context than a single request has.
+
+Matching is an exact comparison on the normalized path (lowercased, query and
+fragment removed, trailing slash trimmed). Deliberately not a prefix or
+substring match: a legitimate page whose URL merely contains one of these
+strings would otherwise register as a trap hit, and a false positive on the
+heaviest signal we have costs more than a missed scan.
+
+Trap hits are checked before the static-asset skip, because several bait paths
+end in an extension that skip list would otherwise discard (`/backup.zip`,
+`/database.sql`, `/.DS_Store`).
+
+The same eighteen paths ship in the Node SDK and the WordPress plugin, so one
+request is a trap hit on every stack or on none.
+
+---
+
 ## What it sends
 
 The full wire contract is public:
@@ -158,9 +197,32 @@ nothing looks exactly like a quiet site.
 
 ## Requirements
 
-PHP 7.4+, `ext-curl`, `ext-json`.
+PHP 8.1+, `ext-curl`, `ext-json`.
+
+8.1 is the real floor, not a preference: the package uses `readonly` promoted
+properties, which earlier versions cannot parse. Through v0.1.0 `composer.json`
+claimed 7.4, so Composer would install happily on 7.4 or 8.0 and the code then
+failed to parse. That matters more than a normal incompatibility here, because a
+parse error happens before any of this package's error handling can run: under
+`auto_prepend_file` it would take down every PHP request on the host. Declaring
+8.1 makes Composer refuse the install instead.
 
 ## Note for maintainers
+
+**The source of truth is `php-sensor/` in the WebDecoy application monorepo.**
+`WebDecoy/php-sensor`, which is what Composer and Packagist read, is an output
+of it.
+
+Release from the monorepo:
+
+```bash
+cd php-sensor && ./release.sh 0.2.0
+```
+
+That checks `Sensor::VERSION` matches the tag, runs the tests, syncs, pushes,
+and tags. Do not edit `WebDecoy/php-sensor` directly: a change made there is
+lost on the next release, and a hand-copied mirror is the drift this project has
+already paid for once with the WordPress plugin.
 
 This package is deliberately **not** bundled inside the WordPress plugin.
 WordPress.org's Plugin Check reports every `curl_*` call as an error, so a
