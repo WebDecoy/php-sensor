@@ -1,0 +1,45 @@
+# Tell Packagist about a new tag.
+#
+# This replaces the classic webhook, which posts to the legacy /api/github
+# endpoint and rejects the SAFE API token with
+# "Missing or invalid username/apiToken". The documented endpoint below accepts
+# either token, so we can use the safe one, and putting it in a repository
+# secret keeps it out of a URL that shows up in webhook logs.
+name: packagist
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify Packagist
+        env:
+          PACKAGIST_USERNAME: ${{ secrets.PACKAGIST_USERNAME }}
+          PACKAGIST_TOKEN: ${{ secrets.PACKAGIST_SAFE_TOKEN }}
+        run: |
+          if [ -z "$PACKAGIST_TOKEN" ]; then
+            echo "PACKAGIST_SAFE_TOKEN is not set; skipping." >&2
+            exit 0
+          fi
+
+          # Bearer auth rather than query parameters: Packagist recommends it
+          # precisely because it keeps the credential out of URLs and logs.
+          code=$(curl -sS -o /tmp/body -w '%{http_code}' \
+            -X POST 'https://packagist.org/api/update-package' \
+            -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer ${PACKAGIST_USERNAME}:${PACKAGIST_TOKEN}" \
+            -d '{"repository":"https://github.com/WebDecoy/php-sensor"}')
+
+          echo "HTTP $code"
+          # The body carries job ids on success and a reason on failure. It has
+          # never contained the credential, which is the point of Bearer auth.
+          cat /tmp/body; echo
+
+          if [ "$code" != "200" ] && [ "$code" != "202" ]; then
+            echo "Packagist rejected the update." >&2
+            exit 1
+          fi
