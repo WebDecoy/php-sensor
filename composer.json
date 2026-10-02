@@ -5,6 +5,9 @@
     "license": "MIT",
     "keywords": ["bot-detection", "ai-crawlers", "security", "sensor"],
     "homepage": "https://webdecoy.com",
+    "authors": [
+        { "name": "WebDecoy LLC", "homepage": "https://webdecoy.com" }
+    ],
     "support": {
         "docs": "https://docs.webdecoy.com/reference/sensor-protocol/",
         "email": "support@webdecoy.com"

@@ -22,7 +22,7 @@ namespace WebDecoy\Sensor;
  */
 final class Sensor
 {
-    public const VERSION = '0.2.0';
+    public const VERSION = '0.2.1';
 
     private const DEFAULT_ENDPOINT = 'https://in.webdecoy.com/api/v1/detect';
 
@@ -121,6 +121,17 @@ final class Sensor
                 'trap_hit'       => $trapHit,
             ],
         ];
+
+        // The framework travels here, never in the source (#998): the source is
+        // the one value WebDecoy has agreed to attribute and score, and a value
+        // chosen per install lands in "unknown". An install still configured the
+        // old way also says what it was configured as, so it can be found.
+        if ($this->config->framework !== '') {
+            $payload['metadata']['framework'] = $this->config->framework;
+        }
+        if ($this->config->configuredSource !== '') {
+            $payload['metadata']['configured_source'] = $this->config->configuredSource;
+        }
 
         $referer = $request->referer();
         if ($referer !== '') {

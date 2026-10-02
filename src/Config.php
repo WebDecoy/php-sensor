@@ -14,6 +14,43 @@ namespace WebDecoy\Sensor;
 final class Config
 {
     /**
+     * The one source value this package writes.
+     *
+     * Fixed on purpose. WebDecoy attributes, buckets and scores a detection by
+     * its source, and it can only do that for values it has agreed to in
+     * advance; a value chosen per install is a value the dashboard shows as
+     * "unknown" and activation counts as no install at all. The framework or
+     * adapter the sensor runs under is real information, so it travels in
+     * `metadata.framework` instead, where nothing depends on it.
+     */
+    public const WIRE_SOURCE = 'php_sensor';
+
+    /** Always self::WIRE_SOURCE. Kept as a property so nothing that read it breaks. */
+    public readonly string $source;
+
+    /**
+     * The framework or adapter this sensor runs under: 'laravel', 'symfony',
+     * 'magento', or '' when it was not said. Sent as metadata, never as the
+     * source.
+     */
+    public readonly string $framework;
+
+    /**
+     * What `source` was configured as before this package fixed it, when that
+     * was something other than the wire value. Sent as metadata so an install
+     * that still sets the old option can be found and updated; empty otherwise.
+     */
+    public readonly string $configuredSource;
+
+    /**
+     * @param string $source DEPRECATED. Earlier releases and README examples
+     *                       accepted any value here ('laravel_middleware'). It
+     *                       is still accepted: a value other than the wire
+     *                       source is treated as the framework name when no
+     *                       framework was given, and reported as
+     *                       `metadata.configured_source`, so nothing breaks and
+     *                       the install can be found. The wire source is
+     *                       always self::WIRE_SOURCE.
      * @param string[] $trustedProxies CIDR blocks or addresses whose forwarding
      *                                 headers may be believed. EMPTY BY DEFAULT:
      *                                 with nothing declared we trust the socket
@@ -24,15 +61,32 @@ final class Config
      */
     public function __construct(
         public readonly string $apiKey = '',
-        public readonly string $source = 'php_sensor',
+        string $source = self::WIRE_SOURCE,
         public readonly array $trustedProxies = [],
         public readonly string $endpoint = '',
         public readonly bool $skipCli = true,
         public readonly bool $skipWordPress = true,
         public readonly string $killSwitchFile = '',
         /** @param string[] $tripwirePaths Extra bait paths beyond the defaults. */
-        public readonly array $tripwirePaths = []
+        public readonly array $tripwirePaths = [],
+        string $framework = ''
     ) {
+        $source = trim($source);
+        $framework = self::normalizeFramework($framework);
+
+        $this->source = self::WIRE_SOURCE;
+        if ($source === '' || $source === self::WIRE_SOURCE) {
+            $this->configuredSource = '';
+            $this->framework = $framework;
+            return;
+        }
+
+        // The deprecated path. The old advice was to name the adapter in the
+        // source, so the value is almost certainly a framework name with a
+        // suffix ('laravel_middleware'). Keep what it said, verbatim, and
+        // derive the framework from it only when none was given.
+        $this->configuredSource = $source;
+        $this->framework = $framework !== '' ? $framework : self::frameworkFromLegacySource($source);
     }
 
     public static function fromEnvironment(): self
@@ -44,7 +98,8 @@ final class Config
 
         return new self(
             apiKey: (string) self::env('WEBDECOY_API_KEY', ''),
-            source: (string) self::env('WEBDECOY_SOURCE', 'php_sensor'),
+            // WEBDECOY_SOURCE is deprecated and still honoured; see the constructor.
+            source: (string) self::env('WEBDECOY_SOURCE', self::WIRE_SOURCE),
             trustedProxies: $proxies,
             endpoint: (string) self::env('WEBDECOY_ENDPOINT', ''),
             skipCli: self::boolEnv('WEBDECOY_REPORT_CLI', false) === false,
@@ -53,7 +108,8 @@ final class Config
             tripwirePaths: array_values(array_filter(array_map(
                 'trim',
                 explode(',', (string) self::env('WEBDECOY_TRIPWIRE_PATHS', ''))
-            )))
+            ))),
+            framework: (string) self::env('WEBDECOY_FRAMEWORK', '')
         );
     }
 
@@ -78,6 +134,24 @@ final class Config
             return true;
         }
         return false;
+    }
+
+    /** Lower-case, one token, so 'Laravel' and 'laravel' are the same framework. */
+    private static function normalizeFramework(string $framework): string
+    {
+        $framework = strtolower(trim($framework));
+        return preg_match('/^[a-z0-9][a-z0-9_.-]{0,63}$/', $framework) === 1 ? $framework : '';
+    }
+
+    /**
+     * 'laravel_middleware' -> 'laravel', 'symfony-kernel' -> 'symfony',
+     * 'custom' -> 'custom'. The first token is the framework; the rest was the
+     * old way of saying "middleware".
+     */
+    private static function frameworkFromLegacySource(string $source): string
+    {
+        $parts = preg_split('/[_\-.]/', strtolower(trim($source)), 2) ?: [];
+        return self::normalizeFramework($parts[0] ?? '');
     }
 
     private static function env(string $key, string $default): string

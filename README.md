@@ -31,7 +31,7 @@ use WebDecoy\Sensor\{Sensor, Config, Request};
 
 $sensor = new Sensor(new Config(
     apiKey: getenv('WEBDECOY_API_KEY'),
-    source: 'laravel_middleware',
+    framework: 'laravel',             // metadata only; the source is always php_sensor
     trustedProxies: ['10.0.0.0/8'],   // see below, this one matters
 ));
 
@@ -67,7 +67,7 @@ Configure it from the environment:
 ```bash
 WEBDECOY_API_KEY=sk_live_...
 WEBDECOY_TRUSTED_PROXIES=10.0.0.0/8,172.16.0.0/12
-WEBDECOY_SOURCE=php_sensor
+WEBDECOY_FRAMEWORK=laravel        # optional, metadata only
 ```
 
 **Understand what this switches on.** A prepended file runs for *every* PHP
@@ -229,3 +229,35 @@ WordPress.org's Plugin Check reports every `curl_*` call as an error, so a
 plugin shipping this file would fail review. Keeping the sensor standalone is
 what lets a WordPress plugin pass review while non-WordPress PHP can still
 report detections.
+
+---
+
+## What the sensor reports as
+
+Every report from this package carries `source: php_sensor`. That value is
+fixed: WebDecoy attributes, buckets and scores a detection by its source, and
+it can only do that for values agreed in advance. A value chosen per install
+shows on the dashboard as "unknown" and counts as no install at all.
+
+The framework or adapter you run it under is still worth knowing, so say it
+where nothing depends on it:
+
+```php
+new Config(apiKey: ..., framework: 'laravel')
+```
+
+```bash
+WEBDECOY_FRAMEWORK=laravel
+```
+
+It is sent as `metadata.framework`.
+
+**Upgrading from a custom source.** Releases before 1.1 accepted any `source`
+value, and this README said to send `laravel_middleware`. That still works and
+nothing breaks: a custom value is treated as the framework name when no
+framework is given (`laravel_middleware` becomes `framework: laravel`), the
+wire source becomes `php_sensor`, and the value you configured is reported as
+`metadata.configured_source` so the install can be found and updated. `source`
+and `WEBDECOY_SOURCE` are deprecated and will be removed in 2.0. Rows already
+stored under the old value keep their meaning; WebDecoy recognises
+`laravel_middleware` as this package.
