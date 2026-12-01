@@ -17,8 +17,11 @@ namespace WebDecoy\Sensor;
  *
  * Two things keep a WebDecoy outage from becoming the host's latency problem:
  *
- *  - Reports are sent at shutdown, after fastcgi_finish_request() hands the
- *    response back where the server supports it, so the visitor never waits.
+ *  - Reports are sent at shutdown, after fastcgi_finish_request() (PHP-FPM)
+ *    or litespeed_finish_request() (LiteSpeed) hands the response back, so
+ *    the visitor never waits. Other SAPIs, Apache mod_php among them, have no
+ *    such call: there the visitor waits for the report, bounded by the
+ *    timeouts below (measured in #875).
  *  - A report that fails (no answer, 429 or 5xx) pauses sending for
  *    BACKOFF_SECONDS across every request on this host, so an outage costs one
  *    attempt per window rather than one per page view. The pause is kept in
@@ -37,8 +40,8 @@ final class CurlTransport implements Transport
     private bool $registered = false;
 
     public function __construct(
-        private int $timeoutMs = 400,
-        private int $connectTimeoutMs = 200,
+        private int $timeoutMs = 1500,
+        private int $connectTimeoutMs = 500,
         private bool $defer = true,
         private ?string $stateFile = null
     ) {
@@ -83,6 +86,8 @@ final class CurlTransport implements Transport
         }
         if (function_exists('fastcgi_finish_request')) {
             @fastcgi_finish_request();
+        } elseif (function_exists('litespeed_finish_request')) {
+            @litespeed_finish_request();
         }
         $queue = $this->queue;
         $this->queue = [];

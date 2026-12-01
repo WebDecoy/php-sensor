@@ -30,7 +30,7 @@ You have a request object, so use it. Nothing global, nothing to remember.
 use WebDecoy\Sensor\{Sensor, Config, Request};
 
 $sensor = new Sensor(new Config(
-    apiKey: getenv('WEBDECOY_API_KEY'),
+    apiKey: (string) getenv('WEBDECOY_API_KEY'),
     framework: 'laravel',             // metadata only; the source is always php_sensor
     trustedProxies: ['10.0.0.0/8'],   // see below, this one matters
 ));
@@ -42,8 +42,8 @@ public function terminate($request, $response): void
     $this->sensor->observe(new Request(
         $request->method(),
         $request->fullUrl(),
-        $request->server('REMOTE_ADDR'),
-        array_change_key_case($request->headers->all(), CASE_LOWER)
+        (string) $request->server('REMOTE_ADDR', ''),
+        $request->headers->all()
     ));
 }
 ```
@@ -94,6 +94,28 @@ touch /var/run/webdecoy.disabled
 ```
 
 Either one stops the sensor before it does anything else.
+
+## Uninstalling
+
+Remove the configuration first and the package last. The order matters for
+`auto_prepend_file`: PHP refuses every request on the host if the prepended file
+is missing, so deleting the package while php.ini still points at it takes the
+site down.
+
+1. **Remove the registration.**
+   - Middleware: delete the middleware from your framework's middleware list
+     (in Laravel, `bootstrap/app.php` or `app/Http/Kernel.php`) and deploy.
+   - `auto_prepend_file`: delete the line from `php.ini`, or the `php_value`
+     line from `.htaccess`.
+2. **Reload PHP** so the change takes effect: `sudo systemctl reload php8.3-fpm`
+   (use your version), `sudo apachectl graceful` for Apache with mod_php, or
+   `sudo /usr/local/lsws/bin/lswsctrl restart` for LiteSpeed. An `.htaccess`
+   change needs no reload.
+3. **Check it stopped.** Send the test request from
+   [Testing your install](#testing-your-install). No new test detection should
+   appear in your dashboard.
+4. **Remove the package and settings:** `composer remove webdecoy/sensor`, then
+   delete the `WEBDECOY_*` environment variables.
 
 ---
 
@@ -190,10 +212,47 @@ nothing looks exactly like a quiet site.
 - **It never throws.** Every path is wrapped. A sensor that raises into your
   application is a broken site, and no amount of bot visibility is worth that.
 - **It fails open.** Unreachable, slow, or erroring: your request is served.
-- **It is bounded.** 200ms to connect, 400ms total, abandoned rather than
-  retried. Under `auto_prepend_file` it reports at shutdown, after your response
-  is already on its way.
+- **It is bounded.** 500ms to connect, 1.5s total, abandoned rather than
+  retried. A failed report pauses sending for 30 seconds, so an outage costs one
+  attempt per window, not one per page view.
+- **It reports after your response, where PHP allows it.** See below.
 - **It skips static assets.** They are noise and they cost you volume.
+
+## What your visitors wait for
+
+The sensor reports at shutdown. Whether the visitor waits for that depends on
+how PHP runs:
+
+- **PHP-FPM** (nginx, Caddy, Apache with `proxy_fcgi`) and **LiteSpeed**: the
+  response is handed back first, then the report is sent. Visitors do not wait.
+- **Apache mod_php and other SAPIs**: PHP has no way to release the response
+  early, so the visitor waits for the report. With a healthy endpoint that is
+  one network round trip to WebDecoy on every report. When WebDecoy is slow or
+  unreachable it is at most 500ms (no connection) or 1.5s (no answer), and only
+  for one request per 30-second pause.
+
+Measured with the sensor loaded through `auto_prepend_file`, ten requests per case,
+the sensor's pause cleared before each one (worst case), against a stand-in
+endpoint on the same Docker network:
+
+| Endpoint | PHP-FPM 8.3 + nginx | Apache 2.4 + mod_php 8.3 |
+| --- | --- | --- |
+| Healthy | 1ms | 2ms (one round trip) |
+| Answers after 5s | 1ms | 1.51s |
+| No answer (blackholed) | 1ms | 507ms |
+| Connection refused | 1ms | 1ms |
+| DNS failure | 1ms | 4ms |
+
+Every response was a 200 with an unchanged body. Under PHP-FPM a stalled report
+still holds its worker for up to 1.5s after the response is sent, so a pool
+with very few workers can queue the next request briefly.
+
+The limits leave room for a normal report: a fresh HTTPS connection to
+WebDecoy's ingest typically takes 200 to 350ms, so a tighter cap would drop
+healthy reports and pause the sensor.
+
+If you run mod_php and that round trip matters, run PHP-FPM, or use the kill
+switch while you decide.
 
 ## Requirements
 

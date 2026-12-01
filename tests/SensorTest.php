@@ -53,6 +53,41 @@ final class SensorTest extends TestCase
         );
     }
 
+    /**
+     * Laravel, Symfony and PSR-7 hand over headers as lists of values. The
+     * README's Laravel middleware passes them as is; before #875 that threw a
+     * TypeError inside observe(), which swallowed it, so the install reported
+     * nothing at all.
+     */
+    public function testFrameworkShapedHeadersAreReported(): void
+    {
+        $t = new RecordingTransport();
+        $sent = (new Sensor($this->config(), $t))->observe(new Request('GET', 'https://example.com/pricing', '10.0.0.1', [
+            'User-Agent'      => ['GPTBot/1.0 (+https://openai.com/gptbot)'],
+            'accept-language' => ['en-US,en;q=0.9'],
+            'referer'         => ['https://chatgpt.com/'],
+            'x-forwarded-for' => ['203.0.113.7', '10.0.0.2'],
+        ]));
+
+        self::assertTrue($sent);
+        self::assertCount(1, $t->sent);
+        $p = $t->sent[0]['payload'];
+        self::assertSame('GPTBot/1.0 (+https://openai.com/gptbot)', $p['ua']);
+        self::assertSame('https://chatgpt.com/', $p['ref']);
+    }
+
+    public function testRepeatedHeaderValuesAreJoinedAsHttpCombinesThem(): void
+    {
+        $r = new Request('GET', 'https://example.com/', '10.0.0.1', [
+            'X-Forwarded-For' => ['203.0.113.7', '10.0.0.2'],
+            'Accept'          => 'text/html',
+            0                 => 'not a header',
+            'x-object'        => new \stdClass(),
+        ]);
+
+        self::assertSame(['x-forwarded-for' => '203.0.113.7, 10.0.0.2', 'accept' => 'text/html'], $r->headers);
+    }
+
     public function testPayloadCarriesEveryRequiredField(): void
     {
         $t = new RecordingTransport();

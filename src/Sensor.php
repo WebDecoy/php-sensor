@@ -22,7 +22,7 @@ namespace WebDecoy\Sensor;
  */
 final class Sensor
 {
-    public const VERSION = '0.2.1';
+    public const VERSION = '0.2.2';
 
     private const DEFAULT_ENDPOINT = 'https://in.webdecoy.com/api/v1/detect';
 

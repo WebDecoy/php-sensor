@@ -17,15 +17,34 @@ namespace WebDecoy\Sensor;
  */
 final class Request
 {
+    /** @var array<string,string> Lowercased header name => value. */
+    public readonly array $headers;
+
     /**
-     * @param array<string,string> $headers Lowercased header name => value.
+     * @param array<string,string|array<int,string>> $headers Header name =>
+     *        value. Frameworks (Laravel, Symfony, PSR-7) hand over each header
+     *        as a list of values; those are joined with ", " as HTTP combines
+     *        repeated headers. Names are lowercased here.
      */
     public function __construct(
         public readonly string $method,
         public readonly string $url,
         public readonly string $remoteAddr,
-        public readonly array $headers
+        array $headers
     ) {
+        $normalized = [];
+        foreach ($headers as $name => $value) {
+            if (!is_string($name)) {
+                continue;
+            }
+            if (is_array($value)) {
+                $value = implode(', ', array_map('strval', array_filter($value, 'is_scalar')));
+            } elseif (!is_scalar($value)) {
+                continue;
+            }
+            $normalized[strtolower($name)] = (string) $value;
+        }
+        $this->headers = $normalized;
     }
 
     /** @param array<string,mixed>|null $server Defaults to $_SERVER. */
