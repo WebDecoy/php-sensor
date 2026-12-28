@@ -12,6 +12,8 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   update:
     runs-on: ubuntu-latest
